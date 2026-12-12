@@ -11,7 +11,6 @@ CupoTotal is my one person automation and AI studio in Mexico. This repository i
 |---|---|---|---|
 | 1 | [WhatsApp appointment assistant](#case-1-whatsapp-appointment-assistant) | n8n, PostgreSQL, Google Calendar, WhatsApp | Built and tested. The pilot client left before patient launch; kept as the template for the healthcare niche |
 | 2 | [Inbound sales agent](#case-2-inbound-sales-agent-on-whatsapp) | n8n, PostgreSQL, JavaScript, LLM | Live on the company WhatsApp number in admin only mode, tested with the real model |
-| 3 | [Custom CRM for a client](#case-3-custom-crm-for-a-small-business) | Django, PostgreSQL, HTMX, Channels | Under construction, demoed to the client, deployment target is a small server owned by the client |
 
 Related public repo: [adr-rag-mcp](https://github.com/casi-alex/adr-rag-mcp), an MCP server with RAG (pgvector, local embeddings) over sanitized versions of these decision records.
 
@@ -217,52 +216,13 @@ Found while building it: unpublishing an n8n workflow from the CLI leaves its we
 
 ---
 
-# Case 3: Custom CRM for a small business
-
-A CRM built from scratch for a client with a small team: cases, tasks, inventory, sales, payments and reporting by role. Client name, domain and commercial terms are private.
-
-## Stack and architecture
-
-| Layer | Choice | Notes |
-|---|---|---|
-| Web | Django 5.2, HTMX | Server rendered, works on a phone |
-| Data | PostgreSQL 16 | SQLite in memory for fast local tests, Postgres in CI |
-| Real time | Django Channels, Redis | Notices update without reload |
-| Auth | django-allauth with Google | Role based plus record level permissions |
-| Documents | WeasyPrint | PDF from HTML and CSS |
-| Deployment | Docker Compose on a small server owned by the client | Portable: backups, scheduler and health checks included |
-
-## Decisions worth noting
-
-| Decision | Why |
-|---|---|
-| **Record level permissions instead of role screens** | One screen per entity, filtered by who can see each row. Fewer screens to keep consistent |
-| **Visible errors, never silent ones** | A failed step shows the user what failed and writes it to the audit log |
-| **Round half up, decided in writing** | Money reconciliation must match the client's spreadsheet to the cent. Covered by property based tests |
-| **Daily official exchange rate fetched by the system** | Removes manual typing of the rate, the most common source of reconciliation errors |
-| **Dead man switch on backups** | If the backup job stops reporting, someone is alerted. A silent backup is treated as a failed backup |
-| **Antivirus on uploads** | Files from outside the company are scanned before they are stored |
-| **Runs on the client's hardware** | The client keeps the data on site. The app is built to be moved, not tied to one host |
-
-## Quality
-
-| Practice | Detail |
-|---|---|
-| CI on every push | Ruff, migration check, Django check and pytest on two Python versions, plus a job against PostgreSQL 16 |
-| Test suite | About 1,300 tests, including property based tests for money math |
-| End to end | Playwright in a real browser, failing on any console error or Content Security Policy violation |
-| Demo data | A fictional seed that can be reset in one command, so demos never touch real data |
-| Database specific bugs | Running the suite on Postgres found defects SQLite hid. That job is informative until those fixes are merged |
-
----
-
 ## What these projects demonstrate
 
 - Designing safe write paths for LLM agents: isolation, deterministic cores, identity from the transport layer
 - Concurrency control with a relational database and an external calendar
 - Failure mode thinking: every tool has a tested error branch, alert and role specific message
 - Security work scaled to a real threat model: encryption, least exposure, fail closed access, retention
-- Moving from manual testing to CI with property based and end to end tests
+- Moving from manual testing to automated suites and repeatable test batteries
 - QA discipline applied to my own systems: evidence based validation, a test tracker, postmortems and decision records
 
 ## Documentation practice
