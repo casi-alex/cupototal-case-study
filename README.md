@@ -1,20 +1,34 @@
-# CupoTotal: architecture case study
+# CupoTotal: architecture case studies
 
-An AI appointment assistant for healthcare and beauty businesses, working inside the WhatsApp chat patients already use. This repository is a sanitized architecture case study: how the system is designed, which decisions shaped it, what broke along the way, and how each problem was fixed.
+CupoTotal is my one person automation and AI studio in Mexico. This repository is a sanitized record of what I build there: how each system is designed, which decisions shaped it, what broke along the way, and how each problem was fixed. It holds design and evidence only, never source code, credentials, client data, prices or client names.
 
 **Author:** Alejandro Casillas, sole engineer, QA and product owner
-**Links:** [LinkedIn](https://www.linkedin.com/in/casillasernesto) | [GitHub](https://github.com/casi-alex) | [cupototal.com](https://cupototal.com)
+**Links:** [LinkedIn](https://www.linkedin.com/in/casillasalex) | [GitHub](https://github.com/casi-alex) | [cupototal.com](https://cupototal.com)
+
+## Case studies
+
+| # | System | Stack | State (Dec 2026) |
+|---|---|---|---|
+| 1 | [WhatsApp appointment assistant](#case-1-whatsapp-appointment-assistant) | n8n, PostgreSQL, Google Calendar, WhatsApp | Built and tested. The pilot client left before patient launch; kept as the template for the healthcare niche |
+| 2 | [Inbound sales agent](#case-2-inbound-sales-agent-on-whatsapp) | n8n, PostgreSQL, JavaScript, LLM | Live on the company WhatsApp number in admin only mode, tested with the real model |
+| 3 | [Custom CRM for a client](#case-3-custom-crm-for-a-small-business) | Django, PostgreSQL, HTMX, Channels | Under construction, demoed to the client, deployment target is a small server owned by the client |
+
+Related public repo: [adr-rag-mcp](https://github.com/casi-alex/adr-rag-mcp), an MCP server with RAG (pgvector, local embeddings) over sanitized versions of these decision records.
+
+---
+
+# Case 1: WhatsApp appointment assistant
 
 ## Status
 
 | Item | State |
 |---|---|
-| Stage | Pilot with a medical center in Guadalajara. Paid service agreed with the client, patient launch in final validation |
-| Environment today | Local Docker host exposed through a tunnel, with a planned move to a VPS |
-| Patients served | Not yet. The release switch for the pilot is still off |
-| Source code | Private. This repo contains design and evidence only, no credentials, client data or workflow exports |
+| Stage | Built and tested end to end with a medical clinic as pilot. The client chose another vendor before the patient launch, so it never served real patients |
+| What happened to it | Kept switched off as a reusable template for the healthcare niche. Its entry gate, admin mode and escalation design were reused in case 2 |
+| Environment | Local Docker host exposed through a tunnel, with a planned move to a VPS |
+| Source code | Private. Design and evidence only, no credentials, client data or workflow exports |
 
-This document describes what is built and tested. Sections that describe designed but unfinished work say so explicitly (see [What is not done yet](#what-is-not-done-yet)).
+This section describes what was built and tested. Designed but unfinished work is listed in [What is not done yet](#what-is-not-done-yet).
 
 ## The problem
 
@@ -164,28 +178,99 @@ The project keeps a postmortem for each non trivial failure (43 so far). A selec
 
 | Item | State |
 |---|---|
-| Patient launch | Pending final validation and the on site setup session with the client |
-| Formal validation of encrypted reads | Evidence exists for most cases, the closing record is pending and it blocks opening to patients |
-| Automated regression harness | Deferred on purpose until the Git workflow is routine. Testing is still largely manual |
-| Alert design for outages and out of scope messages | Decided and documented, not yet implemented |
+| Patient launch | Not happening for the pilot client. Reopening the template requires a new client and a fresh validation pass |
+| Automated regression harness | Testing for this case is still largely manual. Case 2 already moved to automated tests |
 | VPS migration and off server backups | Planned and costed, not executed |
 | Disaster recovery runbook | Written, never rehearsed |
 | Instagram, Facebook, Telegram and email channels | Designed, not built |
 
-## What this project demonstrates
+---
+
+# Case 2: Inbound sales agent on WhatsApp
+
+An agent that answers prospects who write to the company WhatsApp number: explains plans, answers questions, books a demo, and hands the conversation to me when it should.
+
+## Design
+
+| Decision | Why |
+|---|---|
+| **Classifier before the LLM** | Opt outs, greetings, echoes and abuse are resolved in code. The model only sees messages that need language |
+| **Output validator after the LLM** | Every reply is checked in code before it is sent: no invented prices, no promises outside the published scope |
+| **One catalog file as the single source of prices** | The public website is the source of truth. Amounts and tax are computed in code from one JSON file, never written by the model |
+| **Admin mode and prospect mode on the same number** | A whitelisted number gets an admin agent (summaries, escalations, mark as handled). `/admin` and `/prospecto` switch modes for testing |
+| **Opt out is final, ambiguous opt out is a pause** | "Not interested" stores an opt out. "Don't send me audios" pauses the bot and alerts a human, without unsubscribing |
+| **Echo pause** | If the conversation loops, the bot goes silent for 12 hours instead of repeating itself |
+| **Escalations to a human by WhatsApp** | Outside the 24 hour window a pre approved template is required, so escalation is designed around it |
+| **Generated workflow, not hand edited** | The 77 node workflow is generated from a script, so code nodes are tested as plain JavaScript before import |
+
+## Evidence
+
+| Check | Result |
+|---|---|
+| Unit and SQL tests (rules, nodes, 9 tables, 8 database functions) | 232 passing |
+| End to end run in a cloud n8n instance with mocks | 28 of 28 |
+| Test battery against the real model, without sending WhatsApp messages | Scripted and repeatable |
+| Real conversation over WhatsApp, admin and prospect paths | 6 of 6 steps passed |
+| Rollback | Switch and revert scripts, both idempotent. A rerun aborts without touching anything |
+
+Found while building it: unpublishing an n8n workflow from the CLI leaves its webhook rows behind, so the switch script cleans them explicitly.
+
+---
+
+# Case 3: Custom CRM for a small business
+
+A CRM built from scratch for a client with a small team: cases, tasks, inventory, sales, payments and reporting by role. Client name, domain and commercial terms are private.
+
+## Stack and architecture
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Web | Django 5.2, HTMX | Server rendered, works on a phone |
+| Data | PostgreSQL 16 | SQLite in memory for fast local tests, Postgres in CI |
+| Real time | Django Channels, Redis | Notices update without reload |
+| Auth | django-allauth with Google | Role based plus record level permissions |
+| Documents | WeasyPrint | PDF from HTML and CSS |
+| Deployment | Docker Compose on a small server owned by the client | Portable: backups, scheduler and health checks included |
+
+## Decisions worth noting
+
+| Decision | Why |
+|---|---|
+| **Record level permissions instead of role screens** | One screen per entity, filtered by who can see each row. Fewer screens to keep consistent |
+| **Visible errors, never silent ones** | A failed step shows the user what failed and writes it to the audit log |
+| **Round half up, decided in writing** | Money reconciliation must match the client's spreadsheet to the cent. Covered by property based tests |
+| **Daily official exchange rate fetched by the system** | Removes manual typing of the rate, the most common source of reconciliation errors |
+| **Dead man switch on backups** | If the backup job stops reporting, someone is alerted. A silent backup is treated as a failed backup |
+| **Antivirus on uploads** | Files from outside the company are scanned before they are stored |
+| **Runs on the client's hardware** | The client keeps the data on site. The app is built to be moved, not tied to one host |
+
+## Quality
+
+| Practice | Detail |
+|---|---|
+| CI on every push | Ruff, migration check, Django check and pytest on two Python versions, plus a job against PostgreSQL 16 |
+| Test suite | About 1,300 tests, including property based tests for money math |
+| End to end | Playwright in a real browser, failing on any console error or Content Security Policy violation |
+| Demo data | A fictional seed that can be reset in one command, so demos never touch real data |
+| Database specific bugs | Running the suite on Postgres found defects SQLite hid. That job is informative until those fixes are merged |
+
+---
+
+## What these projects demonstrate
 
 - Designing safe write paths for LLM agents: isolation, deterministic cores, identity from the transport layer
 - Concurrency control with a relational database and an external calendar
 - Failure mode thinking: every tool has a tested error branch, alert and role specific message
 - Security work scaled to a real threat model: encryption, least exposure, fail closed access, retention
-- QA discipline applied to my own system: evidence based validation, a test tracker, postmortems and decision records
+- Moving from manual testing to CI with property based and end to end tests
+- QA discipline applied to my own systems: evidence based validation, a test tracker, postmortems and decision records
 
 ## Documentation practice
 
 | Artifact | Count |
 |---|---|
-| Architecture decision records | 18 |
-| Postmortems | 43 |
+| Architecture decision records | 22 |
+| Postmortems | 45 |
 | Documented tables | 14 |
 | Workflows under version control | 30+ |
 
